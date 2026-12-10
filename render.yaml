@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: atoms-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: ADMIN_AUTH_REQUIRED
+        value: "true"
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_SESSION_SECRET
+        sync: false
+      - key: DATABASE_PATH
+        value: /tmp/atoms_demo.db
+      - key: LLM_PROFILE_DEEPSEEK_V41_FLASH_BASE_URL
+        value: https://api.deepseek.com
+      - key: LLM_PROFILE_DEEPSEEK_V41_FLASH_API_KEY
+        sync: false
+      - key: LLM_PROFILE_DEEPSEEK_V41_FLASH_MODEL
+        value: deepseek-flash
