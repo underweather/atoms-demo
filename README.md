@@ -74,50 +74,39 @@ Set-Location backend
 
 Publishing creates a public route on the current app host. The generated app and its project data live in SQLite; deployments using temporary storage lose that data when the service restarts or redeploys.
 
-## Deploy a read-only public demo to Render
+## Deploy a read-only public demo to Railway Free
 
-The deployment uses one Docker Web Service for both the frontend and API, so the admin session cookie stays same-origin. Only health checks, static frontend files, and published-app reads remain public; project lists, prompts, source files, and generation endpoints require the admin session. Set `ADMIN_AUTH_REQUIRED=true`, a unique `ADMIN_PASSWORD` of at least 24 characters, and a random `ADMIN_SESSION_SECRET` of at least 32 characters in Render's private environment settings. The login cookie is HttpOnly and Secure in production.
+The repository root contains a Dockerfile that builds and serves both the Vue frontend and FastAPI backend on one origin. Railway detects this Dockerfile when deploying the GitHub repository; it does not use `render.yaml`.
 
-### 1. Push the source to a private GitHub repository
+### 1. Create the Railway service
 
-Create an empty **private** GitHub repository, then run these commands from `D:\Atoms-Demo`:
+1. Sign in to Railway with GitHub and authorize access to the private repository.
+2. Create a project using **Deploy from GitHub Repo**, then select this repository and its `main` branch.
+3. Keep the service root at the repository root so Railway finds `Dockerfile`.
+4. In the service settings, generate a public domain and set the health check path to `/api/v1/health`.
+5. Add a volume to the service with mount path `/data`.
 
-```powershell
-git init -b main
-git add .
-git status --short
-git check-ignore -v backend\.env backend\data\atoms_demo.db backend\.venv frontend\node_modules
-```
+### 2. Set service variables
 
-Confirm that `.env`, the SQLite database, virtual environments, and `node_modules` do not appear in `git status`. The existing root `.gitignore` excludes these local-only files. Then commit and push:
-
-```powershell
-git commit -m "Prepare Atoms Demo deployment"
-git remote add origin https://github.com/<your-account>/<your-private-repository>.git
-git push -u origin main
-```
-
-Never put an API key in source code, a `VITE_*` variable, or a commit. If a key has ever been committed, revoke it at the provider and create a replacement; adding it to `.gitignore` does not remove it from Git history.
-
-### 2. Deploy the Render Blueprint
-
-In Render, choose **New → Blueprint**, connect the private repository, and deploy the checked-in `render.yaml`. It builds the frontend and backend into one service using `Dockerfile`; Render assigns the public `onrender.com` URL.
-
-Set the `sync: false` variables in the service's **Environment** page. Mark passwords and API keys as secret:
+Add these in the service's **Variables** page. The API key and admin credentials must remain server-side:
 
 ```text
 APP_ENV=production
 ADMIN_AUTH_REQUIRED=true
 ADMIN_PASSWORD=<unique random password, at least 24 characters>
-ADMIN_SESSION_SECRET=<random secret, at least 32 characters>
-DATABASE_PATH=/tmp/atoms_demo.db
+ADMIN_SESSION_SECRET=<independent random secret, at least 32 characters>
+DATABASE_PATH=/data/atoms_demo.db
 LLM_PROFILE_DEEPSEEK_V41_FLASH_BASE_URL=https://api.deepseek.com
 LLM_PROFILE_DEEPSEEK_V41_FLASH_MODEL=deepseek-flash
 LLM_PROFILE_DEEPSEEK_V41_FLASH_API_KEY=<set as a secret>
 ```
 
-`ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET` are not model credentials. Keep all three secrets in Render's environment settings; none belongs in GitHub or a `VITE_*` setting. The existing local `.env` and SQLite database are intentionally ignored by Git and Docker.
+Do not put the DeepSeek key in source code, a `VITE_*` variable, GitHub, or this file. The local `.env` and SQLite database are excluded by `.gitignore` and `.dockerignore`.
 
-The selected temporary SQLite storage at `/tmp/atoms_demo.db` can be erased when Render restarts or redeploys the service. The deployment therefore starts with an empty project database; local projects and published pages are not uploaded with the source. Use persistent storage and a deliberate data migration if you later want them to survive.
+### Free-plan behavior
 
-After deployment, visit the service URL and sign in with `ADMIN_PASSWORD` to manage projects and publish them. Share published pages using `/p/<project-id>` links. A visitor can open those links without the admin password; attempts to access project-management APIs without a session return HTTP 401.
+Railway's current Free plan requires no credit card and includes $5 of resource usage per month plus one volume up to 0.5 GB. Free services sleep after 5 to 10 minutes of inactivity and may have a cold start; if the allowance runs out, the service stops. Check the Railway usage page during the demo. DeepSeek API usage is billed separately. New accounts with restricted outbound networking may need to complete Railway's GitHub verification before the backend can reach DeepSeek.
+
+The Railway-provided domain avoids setting up a custom domain or mainland ICP filing, but access from mainland China may be slower or unreliable. The local SQLite database is not uploaded; this deployment starts with an empty project database. The `/data` volume keeps new project data across redeployments.
+
+After deployment, sign in at the generated domain with `ADMIN_PASSWORD`, create and publish a project, then share its `/p/<project-id>` link. Public visitors can read published apps; management APIs require the admin session. The Render-specific `render.yaml` is retained as an unused fallback.
