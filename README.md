@@ -15,16 +15,6 @@ The five display choices are GPT-6.2 Sol, Claude Sonnet 5.5, Gemini 4 Neon, Qwen
 
 If you previously used the single `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` settings, move those values into the profile that matches the actual model and endpoint; the old variables are no longer used.
 
-### No cloud API key: local Ollama
-
-Install Ollama for Windows from [ollama.com/download/windows](https://ollama.com/download/windows), then download a model, for example:
-
-```powershell
-ollama pull qwen2.5:7b
-```
-
-Keep Ollama running. For any one profile in `backend\.env`, use `http://127.0.0.1:11434/v1` for `BASE_URL`, leave `API_KEY` empty, and set `MODEL` to the exact name shown by `ollama list`. Ollama runs the model on your computer, so generation speed and quality depend on available memory and hardware. API keys are optional only for loopback endpoints; remote endpoints require a key.
-
 For a hosted model, create an API key in that provider's developer console and ensure the account has API access/credits. The ChatGPT subscription and API billing are separate. Use the provider's OpenAI-compatible endpoint URL, API key, and supported model ID in a single profile. Keep the key on the server; do not put it in frontend files or commit it.
 
 ```powershell
