@@ -5,7 +5,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
 ENV VITE_API_BASE_URL=/api/v1
-ENV VITE_ADMIN_AUTH_ENABLED=true
+ENV VITE_ADMIN_AUTH_ENABLED=false
 RUN npm run build
 
 FROM python:3.11-slim

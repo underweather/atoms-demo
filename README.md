@@ -92,9 +92,7 @@ Add these in the service's **Variables** page. The API key and admin credentials
 
 ```text
 APP_ENV=production
-ADMIN_AUTH_REQUIRED=true
-ADMIN_PASSWORD=<unique random password, at least 24 characters>
-ADMIN_SESSION_SECRET=<independent random secret, at least 32 characters>
+ADMIN_AUTH_REQUIRED=false
 DATABASE_PATH=/data/atoms_demo.db
 LLM_PROFILE_DEEPSEEK_V41_FLASH_BASE_URL=https://api.deepseek.com
 LLM_PROFILE_DEEPSEEK_V41_FLASH_MODEL=deepseek-flash
@@ -109,4 +107,4 @@ Railway's current Free plan requires no credit card and includes $5 of resource 
 
 The Railway-provided domain avoids setting up a custom domain or mainland ICP filing, but access from mainland China may be slower or unreliable. The local SQLite database is not uploaded; this deployment starts with an empty project database. The `/data` volume keeps new project data across redeployments.
 
-After deployment, sign in at the generated domain with `ADMIN_PASSWORD`, create and publish a project, then share its `/p/<project-id>` link. Public visitors can read published apps; management APIs require the admin session. The Render-specific `render.yaml` is retained as an unused fallback.
+After deployment, open the generated domain, create and publish a project, then share its `/p/<project-id>` link. In this demo configuration, management APIs are also public; it is not suitable for private or sensitive project data. The Render-specific `render.yaml` is retained as an unused fallback.
