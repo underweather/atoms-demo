@@ -170,6 +170,12 @@ function addTodo(): void {
   saveTodos()
 }
 
+function handleTodoEnter(event: KeyboardEvent): void {
+  if (event.key !== 'Enter' || event.shiftKey) return
+  event.preventDefault()
+  addTodo()
+}
+
 function toggleTodo(id: string): void {
   const item = todoItems.value.find((todo) => todo.id === id)
   if (!item) return
@@ -302,14 +308,15 @@ function submitForm(index: number): void {
         <h1>{{ spec.title || '待办事项' }}</h1>
       </div>
       <form class="todo-form" @submit.prevent="addTodo">
-        <input
+        <textarea
           class="todo-input"
-          type="text"
           maxlength="500"
+          rows="3"
           v-model="todoText"
           placeholder="输入待办事项"
           aria-label="待办事项"
           autocomplete="off"
+          @keydown.enter="handleTodoEnter"
         />
         <button class="todo-add-button" type="submit">添加</button>
       </form>
@@ -768,7 +775,7 @@ function submitForm(index: number): void {
 
 .game-2048,
 .todo-preview {
-  width: min(100% - 32px, 620px);
+  width: min(100% - 32px, 820px);
   margin: 0 auto;
   padding: 24px 0;
 }
@@ -849,19 +856,22 @@ function submitForm(index: number): void {
 .game-2048-cell.tile-2048 { color: #f9f6f2; background: #edc22e; font-size: clamp(18px, 5vw, 34px); }
 
 .todo-preview {
+  width: 100%;
+  max-width: none;
   min-height: 420px;
-  padding: 34px 24px;
+  margin: 0;
+  padding: 34px clamp(24px, 5vw, 64px);
   box-sizing: border-box;
 }
 
 .todo-heading h1 {
   max-width: 100%;
-  font-size: clamp(28px, 4vw, 40px);
+  width: 100%;
+  font-size: clamp(28px, 4vw, 48px);
   line-height: 1.12;
   text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .todo-heading {
@@ -873,22 +883,25 @@ function submitForm(index: number): void {
 
 .todo-form {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) 96px;
   gap: 10px;
   margin: 22px 0 16px;
+  align-items: stretch;
 }
 
 .todo-input {
   width: 100%;
-  min-height: 44px;
+  min-height: 96px;
+  max-height: 240px;
   box-sizing: border-box;
   border: 1px solid #d9dae6;
   border-radius: 10px;
   outline: none;
-  padding: 10px 14px;
+  padding: 14px 16px;
   color: #29283f;
   background: #fff;
-  font: 14px/1.4 Inter, "Segoe UI", sans-serif;
+  font: 15px/1.6 Inter, "Segoe UI", sans-serif;
+  resize: vertical;
 }
 
 .todo-input::placeholder {
@@ -901,7 +914,8 @@ function submitForm(index: number): void {
 }
 
 .todo-add-button {
-  min-height: 44px;
+  align-self: stretch;
+  min-height: 96px;
   border: 0;
   border-radius: 10px;
   padding: 0 18px;
@@ -909,6 +923,16 @@ function submitForm(index: number): void {
   background: var(--preview-accent);
   cursor: pointer;
   font: 14px/1 Inter, "Segoe UI", sans-serif;
+}
+
+@media (max-width: 640px) {
+  .todo-form {
+    grid-template-columns: 1fr;
+  }
+
+  .todo-add-button {
+    min-height: 44px;
+  }
 }
 
 .todo-list {
