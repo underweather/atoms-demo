@@ -117,8 +117,20 @@ export interface GeneratedFile {
 export interface PublishedApp {
   project_id: string
   project_name: string
+  version_id: string
   version_number: number
   app_spec: AppSpec
+  preview_state: PreviewState
+}
+
+export interface TodoItem {
+  id: string
+  text: string
+  completed: boolean
+}
+
+export interface PreviewState {
+  todo_items: TodoItem[]
 }
 
 export interface CreateProjectRequest {

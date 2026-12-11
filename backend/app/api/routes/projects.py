@@ -27,10 +27,25 @@ from app.schemas.generation import (
     VersionRead,
 )
 from app.schemas.project import MessageCreate, ProjectCreate, ProjectRead
+from pydantic import BaseModel, Field, constr
 from app.services.llm import get_configured_models
 from app.services.workflow import create_activities, run_task
 
 router = APIRouter(tags=["projects"])
+
+
+class TodoItem(BaseModel):
+    id: constr(min_length=1, max_length=128)
+    text: constr(strip_whitespace=True, min_length=1, max_length=500)
+    completed: bool
+
+
+class PreviewStateRead(BaseModel):
+    todo_items: List[TodoItem] = Field(default_factory=list)
+
+
+class PreviewStateUpdate(BaseModel):
+    todo_items: List[TodoItem] = Field(default_factory=list, max_items=500)
 
 
 def _not_found(resource):
@@ -377,6 +392,69 @@ def publish_project(project_id: str, db: Session = Depends(get_db)):
     }
 
 
+def _preview_state(project: Project, version_id: str) -> dict:
+    config = project.preview_config if isinstance(project.preview_config, dict) else {}
+    states = config.get("preview_states") if isinstance(config.get("preview_states"), dict) else {}
+    state = states.get(version_id)
+    return state if isinstance(state, dict) else {}
+
+
+def _resolve_preview_version(db: Session, project: Project, version_id: Optional[str]):
+    if version_id:
+        version = (
+            db.query(Version)
+            .filter(Version.id == version_id, Version.project_id == project.id)
+            .first()
+        )
+    else:
+        version = (
+            db.query(Version)
+            .filter(Version.project_id == project.id)
+            .order_by(Version.version_number.desc())
+            .first()
+        )
+    return version
+
+
+@router.get("/projects/{project_id}/preview-state", response_model=PreviewStateRead)
+def get_preview_state(
+    project_id: str,
+    version_id: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    project = _ensure_project(db, project_id)
+    version = _resolve_preview_version(db, project, version_id)
+    if version is None:
+        return {"todo_items": []}
+    state = _preview_state(project, version.id)
+    return {"todo_items": state.get("todo_items", [])}
+
+
+@router.put("/projects/{project_id}/preview-state", response_model=PreviewStateRead)
+def update_preview_state(
+    project_id: str,
+    payload: PreviewStateUpdate,
+    version_id: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    project = _ensure_project(db, project_id)
+    version = _resolve_preview_version(db, project, version_id)
+    if version is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "VERSION_NOT_READY",
+                "message": "当前项目还没有可保存预览状态的版本。",
+            },
+        )
+    config = dict(project.preview_config) if isinstance(project.preview_config, dict) else {}
+    states = dict(config.get("preview_states")) if isinstance(config.get("preview_states"), dict) else {}
+    states[version.id] = {"todo_items": [item.dict() for item in payload.todo_items]}
+    config["preview_states"] = states
+    project.preview_config = config
+    db.commit()
+    return {"todo_items": payload.todo_items}
+
 @router.get("/public/projects/{project_id}", response_model=PublicAppRead)
 def get_published_project(project_id: str, db: Session = Depends(get_db)):
     project = db.query(Project).filter(Project.id == project_id).first()
@@ -403,8 +481,10 @@ def get_published_project(project_id: str, db: Session = Depends(get_db)):
     return {
         "project_id": project.id,
         "project_name": project.name,
+        "version_id": version.id,
         "version_number": version.version_number,
         "app_spec": version.app_spec,
+        "preview_state": _preview_state(project, version.id),
     }
 
 

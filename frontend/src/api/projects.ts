@@ -9,6 +9,7 @@ import type {
   ProjectVersion,
   PublishedApp,
   ModelProfile,
+  PreviewState,
 } from '../types/project'
 
 export async function fetchAvailableModels(): Promise<ModelProfile[]> {
@@ -97,6 +98,29 @@ export async function publishProject(
 
 export async function fetchPublishedApp(projectId: string): Promise<PublishedApp> {
   const { data } = await api.get<PublishedApp>(`/public/projects/${projectId}`)
+  return data
+}
+
+export async function fetchPreviewState(
+  projectId: string,
+  versionId: string,
+): Promise<PreviewState> {
+  const { data } = await api.get<PreviewState>(`/projects/${projectId}/preview-state`, {
+    params: { version_id: versionId },
+  })
+  return data
+}
+
+export async function updatePreviewState(
+  projectId: string,
+  versionId: string,
+  state: PreviewState,
+): Promise<PreviewState> {
+  const { data } = await api.put<PreviewState>(
+    `/projects/${projectId}/preview-state`,
+    state,
+    { params: { version_id: versionId } },
+  )
   return data
 }
 

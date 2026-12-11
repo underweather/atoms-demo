@@ -168,5 +168,7 @@ class GeneratedFileRead(BaseModel):
 class PublicAppRead(BaseModel):
     project_id: str
     project_name: str
+    version_id: str
     version_number: int
     app_spec: AppSpec
+    preview_state: dict = Field(default_factory=dict)

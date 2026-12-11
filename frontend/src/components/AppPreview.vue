@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { NButton, NInput, NSelect } from 'naive-ui'
-import type { AppSpec } from '../types/project'
+import type { AppSpec, TodoItem } from '../types/project'
+import { fetchPreviewState, updatePreviewState } from '../api/projects'
 
-const props = defineProps<{ spec: AppSpec; persistenceKey?: string }>()
+const props = defineProps<{
+  spec: AppSpec
+  persistenceKey?: string
+  projectId?: string
+  versionId?: string
+  initialTodoItems?: TodoItem[]
+}>()
 const activeNavigation = ref(0)
 const activeTabs = ref<Record<number, number>>({})
 const tableFilters = ref<Record<number, string>>({})
@@ -11,12 +18,6 @@ const formValues = ref<Record<number, Record<string, string>>>({})
 const formFeedback = ref<Record<number, string>>({})
 const formErrors = ref<Record<number, string>>({})
 type Board = Array<Array<number>>
-interface TodoItem {
-  id: string
-  text: string
-  completed: boolean
-}
-
 const board = ref<Board>(createInitialBoard())
 const score = ref(0)
 const todoText = ref('')
@@ -128,6 +129,18 @@ function todoStorageKey(): string {
 
 function loadTodos(): void {
   if (!isTodo.value) return
+  if (props.initialTodoItems) {
+    todoItems.value = [...props.initialTodoItems]
+  }
+  if (props.projectId && props.versionId) {
+    void fetchPreviewState(props.projectId, props.versionId)
+      .then((state) => {
+        todoItems.value = state.todo_items
+      })
+      .catch(() => {
+        // Keep the browser cache fallback below if the preview-state endpoint is unavailable.
+      })
+  }
   try {
     const saved = window.localStorage.getItem(todoStorageKey())
     todoItems.value = saved ? JSON.parse(saved) as TodoItem[] : []
@@ -138,6 +151,11 @@ function loadTodos(): void {
 
 function saveTodos(): void {
   window.localStorage.setItem(todoStorageKey(), JSON.stringify(todoItems.value))
+  if (props.projectId && props.versionId) {
+    void updatePreviewState(props.projectId, props.versionId, {
+      todo_items: todoItems.value,
+    }).catch(() => undefined)
+  }
 }
 
 function addTodo(): void {

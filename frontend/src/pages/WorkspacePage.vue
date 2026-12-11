@@ -529,6 +529,8 @@ function agentName(key: string): string {
               v-if="appSpec && !showSource"
               :spec="appSpec"
               :persistence-key="`${projectId}:${selectedVersionId}`"
+              :project-id="projectId"
+              :version-id="selectedVersionId"
             />
             <div v-else-if="showSource && generatedFiles.length" class="source-viewer">
               <div v-for="file in generatedFiles" :key="file.id" class="source-file">

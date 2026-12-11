@@ -30,7 +30,7 @@ from pydantic import ValidationError
 
 from app.main import app
 from app.db.session import SessionLocal
-from app.models.project import Activity, Project, Task
+from app.models.project import Activity, Project, Task, Version
 from app.schemas.generation import AppSpec, GeneratedOutput
 from app.services.llm import (
     LLMConfigurationError,
@@ -179,6 +179,58 @@ class GenerationFlowTests(unittest.TestCase):
                 self.client.get("/api/v1/projects").status_code,
                 200,
             )
+
+    def test_preview_state_is_persisted_by_project_version(self):
+        project_id = self.create_project()
+        db = SessionLocal()
+        try:
+            project = db.query(Project).filter(Project.id == project_id).first()
+            version = Version(
+                id=str(uuid4()),
+                project_id=project_id,
+                version_number=1,
+                summary="待办事项版本",
+                app_spec=build_output(
+                    "待办事项",
+                    "other",
+                    "待办事项",
+                    "新增、勾选、删除",
+                    "安全预览",
+                ).app_spec.dict(),
+            )
+            project.preview_config = {"theme": {"primary_color": "#7567e8"}}
+            db.add(version)
+            db.commit()
+            version_id = version.id
+        finally:
+            db.close()
+
+        initial = self.client.get(
+            "/api/v1/projects/{}/preview-state".format(project_id),
+            params={"version_id": version_id},
+        )
+        self.assertEqual(initial.status_code, 200)
+        self.assertEqual(initial.json()["todo_items"], [])
+
+        updated = self.client.put(
+            "/api/v1/projects/{}/preview-state".format(project_id),
+            params={"version_id": version_id},
+            json={
+                "todo_items": [
+                    {"id": "todo-1", "text": "本地持久化任务", "completed": True}
+                ]
+            },
+        )
+        self.assertEqual(updated.status_code, 200)
+
+        restored = self.client.get(
+            "/api/v1/projects/{}/preview-state".format(project_id),
+            params={"version_id": version_id},
+        )
+        self.assertEqual(
+            restored.json()["todo_items"],
+            [{"id": "todo-1", "text": "本地持久化任务", "completed": True}],
+        )
 
     def test_unconfigured_models_are_hidden_and_build_is_rejected(self):
         project_id = self.create_project()

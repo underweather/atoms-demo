@@ -40,6 +40,9 @@ onMounted(async () => {
         v-else-if="app"
         :spec="app.app_spec"
         :persistence-key="`${app.project_id}:${app.version_number}`"
+        :project-id="app.project_id"
+        :version-id="app.version_id"
+        :initial-todo-items="app.preview_state?.todo_items"
       />
     </NSpin>
   </main>
