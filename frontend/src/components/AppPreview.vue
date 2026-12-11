@@ -302,12 +302,16 @@ function submitForm(index: number): void {
         <h1>{{ spec.title || '待办事项' }}</h1>
       </div>
       <form class="todo-form" @submit.prevent="addTodo">
-        <NInput
-          v-model:value="todoText"
+        <input
+          class="todo-input"
+          type="text"
+          maxlength="500"
+          v-model="todoText"
           placeholder="输入待办事项"
           aria-label="待办事项"
+          autocomplete="off"
         />
-        <NButton type="primary" attr-type="submit">添加</NButton>
+        <button class="todo-add-button" type="submit">添加</button>
       </form>
       <div v-if="todoItems.length" class="todo-list">
         <label v-for="todo in todoItems" :key="todo.id" class="todo-item">
@@ -851,7 +855,20 @@ function submitForm(index: number): void {
 }
 
 .todo-heading h1 {
-  font-size: 32px;
+  max-width: 100%;
+  font-size: clamp(28px, 4vw, 40px);
+  line-height: 1.12;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.todo-heading {
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
 }
 
 .todo-form {
@@ -859,6 +876,39 @@ function submitForm(index: number): void {
   grid-template-columns: 1fr auto;
   gap: 10px;
   margin: 22px 0 16px;
+}
+
+.todo-input {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  border: 1px solid #d9dae6;
+  border-radius: 10px;
+  outline: none;
+  padding: 10px 14px;
+  color: #29283f;
+  background: #fff;
+  font: 14px/1.4 Inter, "Segoe UI", sans-serif;
+}
+
+.todo-input::placeholder {
+  color: #9a9aaa;
+}
+
+.todo-input:focus {
+  border-color: var(--preview-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--preview-accent) 12%, transparent);
+}
+
+.todo-add-button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  padding: 0 18px;
+  color: #fff;
+  background: var(--preview-accent);
+  cursor: pointer;
+  font: 14px/1 Inter, "Segoe UI", sans-serif;
 }
 
 .todo-list {
