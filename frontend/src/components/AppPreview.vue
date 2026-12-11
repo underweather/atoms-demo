@@ -1,15 +1,168 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { NButton, NInput, NSelect } from 'naive-ui'
 import type { AppSpec } from '../types/project'
 
-const props = defineProps<{ spec: AppSpec }>()
+const props = defineProps<{ spec: AppSpec; persistenceKey?: string }>()
 const activeNavigation = ref(0)
 const activeTabs = ref<Record<number, number>>({})
 const tableFilters = ref<Record<number, string>>({})
 const formValues = ref<Record<number, Record<string, string>>>({})
 const formFeedback = ref<Record<number, string>>({})
 const formErrors = ref<Record<number, string>>({})
+type Board = Array<Array<number>>
+interface TodoItem {
+  id: string
+  text: string
+  completed: boolean
+}
+
+const board = ref<Board>(createInitialBoard())
+const score = ref(0)
+const todoText = ref('')
+const todoItems = ref<TodoItem[]>([])
+
+const appText = computed(() =>
+  [
+    props.spec.title,
+    props.spec.description,
+    ...props.spec.navigation,
+    ...props.spec.sections.flatMap((section) => [
+      section.title,
+      section.description ?? '',
+      ...section.items.map((item) => `${item.title} ${item.description ?? ''}`),
+    ]),
+  ].join(' ').toLocaleLowerCase(),
+)
+const is2048 = computed(() => /2048|二零四八/.test(appText.value))
+const isTodo = computed(() =>
+  /(todo|to-do|待办|事项清单|任务清单)/.test(appText.value),
+)
+
+function createEmptyBoard(): Board {
+  return Array.from({ length: 4 }, () => Array(4).fill(0))
+}
+
+function addRandomTile(input: Board): Board {
+  const empty: Array<[number, number]> = []
+  input.forEach((row, rowIndex) => {
+    row.forEach((value, columnIndex) => {
+      if (value === 0) empty.push([rowIndex, columnIndex])
+    })
+  })
+  if (!empty.length) return input
+  const [rowIndex, columnIndex] = empty[Math.floor(Math.random() * empty.length)]
+  input[rowIndex][columnIndex] = Math.random() < 0.9 ? 2 : 4
+  return input
+}
+
+function createInitialBoard(): Board {
+  return addRandomTile(addRandomTile(createEmptyBoard()))
+}
+
+function mergeLine(line: number[]): { line: number[]; points: number } {
+  const compact = line.filter((value) => value !== 0)
+  const merged: number[] = []
+  let points = 0
+  for (let index = 0; index < compact.length; index += 1) {
+    if (compact[index] === compact[index + 1]) {
+      const value = compact[index] * 2
+      merged.push(value)
+      points += value
+      index += 1
+    } else {
+      merged.push(compact[index])
+    }
+  }
+  while (merged.length < 4) merged.push(0)
+  return { line: merged, points }
+}
+
+function moveBoard(input: Board, direction: 'left' | 'right' | 'up' | 'down'): {
+  board: Board
+  changed: boolean
+  points: number
+} {
+  const output = createEmptyBoard()
+  let points = 0
+  if (direction === 'left' || direction === 'right') {
+    input.forEach((row, rowIndex) => {
+      const source = direction === 'left' ? row : [...row].reverse()
+      const result = mergeLine(source)
+      const target = direction === 'left' ? result.line : [...result.line].reverse()
+      output[rowIndex] = target
+      points += result.points
+    })
+  } else {
+    for (let columnIndex = 0; columnIndex < 4; columnIndex += 1) {
+      const column = input.map((row) => row[columnIndex])
+      const source = direction === 'up' ? column : [...column].reverse()
+      const result = mergeLine(source)
+      const target = direction === 'up' ? result.line : [...result.line].reverse()
+      target.forEach((value, rowIndex) => {
+        output[rowIndex][columnIndex] = value
+      })
+      points += result.points
+    }
+  }
+  const changed = JSON.stringify(input) !== JSON.stringify(output)
+  return { board: output, changed, points }
+}
+
+function move2048(direction: 'left' | 'right' | 'up' | 'down'): void {
+  if (!is2048.value) return
+  const result = moveBoard(board.value, direction)
+  if (!result.changed) return
+  board.value = addRandomTile(result.board)
+  score.value += result.points
+}
+
+function restart2048(): void {
+  board.value = createInitialBoard()
+  score.value = 0
+}
+
+function todoStorageKey(): string {
+  return `atoms-todo:${props.persistenceKey ?? props.spec.title}`
+}
+
+function loadTodos(): void {
+  if (!isTodo.value) return
+  try {
+    const saved = window.localStorage.getItem(todoStorageKey())
+    todoItems.value = saved ? JSON.parse(saved) as TodoItem[] : []
+  } catch {
+    todoItems.value = []
+  }
+}
+
+function saveTodos(): void {
+  window.localStorage.setItem(todoStorageKey(), JSON.stringify(todoItems.value))
+}
+
+function addTodo(): void {
+  const text = todoText.value.trim()
+  if (!text) return
+  todoItems.value.push({
+    id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    text,
+    completed: false,
+  })
+  todoText.value = ''
+  saveTodos()
+}
+
+function toggleTodo(id: string): void {
+  const item = todoItems.value.find((todo) => todo.id === id)
+  if (!item) return
+  item.completed = !item.completed
+  saveTodos()
+}
+
+function deleteTodo(id: string): void {
+  todoItems.value = todoItems.value.filter((todo) => todo.id !== id)
+  saveTodos()
+}
 
 watch(
   () => props.spec,
@@ -24,9 +177,33 @@ watch(
     tableFilters.value = {}
     formFeedback.value = {}
     formErrors.value = {}
+    restart2048()
+    loadTodos()
   },
   { immediate: true, deep: true },
 )
+
+watch(
+  () => props.persistenceKey,
+  () => loadTodos(),
+)
+
+function handleGameKey(event: KeyboardEvent): void {
+  if (!is2048.value) return
+  const directionByKey: Record<string, 'left' | 'right' | 'up' | 'down'> = {
+    ArrowLeft: 'left',
+    ArrowRight: 'right',
+    ArrowUp: 'up',
+    ArrowDown: 'down',
+  }
+  const direction = directionByKey[event.key]
+  if (!direction) return
+  event.preventDefault()
+  move2048(direction)
+}
+
+onMounted(() => window.addEventListener('keydown', handleGameKey))
+onUnmounted(() => window.removeEventListener('keydown', handleGameKey))
 
 const themeStyle = computed(() => ({
   '--preview-accent': props.spec.theme.primary_color,
@@ -77,6 +254,57 @@ function submitForm(index: number): void {
 
 <template>
   <div class="generated-app" :style="themeStyle">
+    <section v-if="is2048" class="game-2048" aria-label="2048 游戏">
+      <div class="game-2048-heading">
+        <div>
+          <span class="game-2048-kicker">INTERACTIVE PREVIEW</span>
+          <h1>2048</h1>
+        </div>
+        <div class="game-2048-actions">
+          <strong>分数 {{ score }}</strong>
+          <NButton type="primary" @click="restart2048">重开</NButton>
+        </div>
+      </div>
+      <p class="game-2048-help">使用键盘方向键移动方块；相同数字合并后计分。</p>
+      <div class="game-2048-board" role="grid" aria-label="4 行 4 列 2048棋盘">
+        <div
+          v-for="(value, index) in board.flat()"
+          :key="index"
+          class="game-2048-cell"
+          :class="value ? `tile-${value}` : 'tile-empty'"
+          role="gridcell"
+        >
+          {{ value || '' }}
+        </div>
+      </div>
+    </section>
+    <section v-else-if="isTodo" class="todo-preview" aria-label="待办事项">
+      <div class="todo-heading">
+        <span class="game-2048-kicker">INTERACTIVE PREVIEW</span>
+        <h1>{{ spec.title || '待办事项' }}</h1>
+      </div>
+      <form class="todo-form" @submit.prevent="addTodo">
+        <NInput
+          v-model:value="todoText"
+          placeholder="输入待办事项"
+          aria-label="待办事项"
+        />
+        <NButton type="primary" attr-type="submit">添加</NButton>
+      </form>
+      <div v-if="todoItems.length" class="todo-list">
+        <label v-for="todo in todoItems" :key="todo.id" class="todo-item">
+          <input
+            type="checkbox"
+            :checked="todo.completed"
+            @change="toggleTodo(todo.id)"
+          />
+          <span :class="{ completed: todo.completed }">{{ todo.text }}</span>
+          <button type="button" @click.prevent="deleteTodo(todo.id)">删除</button>
+        </label>
+      </div>
+      <p v-else class="todo-empty">还没有待办事项，先添加一条吧。</p>
+    </section>
+    <template v-else>
     <header class="generated-header">
       <a class="generated-brand" href="#" @click.prevent="chooseNavigation(0)">
         <span class="generated-mark">✳</span>
@@ -246,7 +474,8 @@ function submitForm(index: number): void {
         </template>
       </section>
     </main>
-    <footer class="generated-footer">AI 生成预览 · 演示数据仅保存在当前页面</footer>
+    </template>
+    <footer class="generated-footer">AI 生成预览 · 待办数据保存在浏览器；2048 状态保存在当前页面</footer>
   </div>
 </template>
 
@@ -512,6 +741,152 @@ function submitForm(index: number): void {
   padding: 10px 18px 22px;
   color: #9292a2;
   font-size: 11px;
+  text-align: center;
+}
+
+.game-2048,
+.todo-preview {
+  width: min(100% - 32px, 620px);
+  margin: 0 auto;
+  padding: 24px 0;
+}
+
+.game-2048-heading,
+.todo-heading,
+.game-2048-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.game-2048-heading h1,
+.todo-heading h1 {
+  margin: 4px 0 0;
+  color: #29283f;
+  font-size: 38px;
+  letter-spacing: -0.04em;
+}
+
+.game-2048-kicker {
+  color: var(--preview-accent);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+}
+
+.game-2048-actions strong {
+  min-width: 82px;
+  color: #4c4b60;
+  text-align: right;
+}
+
+.game-2048-help {
+  margin: 14px 0;
+  color: #77788b;
+  font-size: 13px;
+}
+
+.game-2048-board {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  padding: 10px;
+  background: #b8ad9d;
+  box-sizing: border-box;
+  touch-action: none;
+}
+
+.game-2048-cell {
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: #776e65;
+  background: #cdc1b4;
+  font-size: clamp(22px, 7vw, 42px);
+  font-weight: 800;
+}
+
+.game-2048-cell.tile-empty {
+  background: rgb(238 228 218 / 35%);
+}
+
+.game-2048-cell.tile-2 { color: #776e65; background: #eee4da; }
+.game-2048-cell.tile-4 { color: #776e65; background: #ede0c8; }
+.game-2048-cell.tile-8 { color: #f9f6f2; background: #f2b179; }
+.game-2048-cell.tile-16 { color: #f9f6f2; background: #f59563; }
+.game-2048-cell.tile-32 { color: #f9f6f2; background: #f67c5f; }
+.game-2048-cell.tile-64 { color: #f9f6f2; background: #f65e3b; }
+.game-2048-cell.tile-128 { color: #f9f6f2; background: #edcf72; }
+.game-2048-cell.tile-256 { color: #f9f6f2; background: #edcc61; }
+.game-2048-cell.tile-512 { color: #f9f6f2; background: #edc850; }
+.game-2048-cell.tile-1024 { color: #f9f6f2; background: #edc53f; font-size: clamp(18px, 5vw, 34px); }
+.game-2048-cell.tile-2048 { color: #f9f6f2; background: #edc22e; font-size: clamp(18px, 5vw, 34px); }
+
+.todo-preview {
+  min-height: 420px;
+  padding: 34px 24px;
+  box-sizing: border-box;
+}
+
+.todo-heading h1 {
+  font-size: 32px;
+}
+
+.todo-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  margin: 22px 0 16px;
+}
+
+.todo-list {
+  display: grid;
+  gap: 8px;
+}
+
+.todo-item {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #e7e7ef;
+  border-radius: 10px;
+  padding: 12px;
+  background: #fff;
+}
+
+.todo-item input {
+  width: 16px;
+  height: 16px;
+}
+
+.todo-item span {
+  color: #353547;
+}
+
+.todo-item span.completed {
+  color: #9999a7;
+  text-decoration: line-through;
+}
+
+.todo-item button {
+  border: 0;
+  border-radius: 7px;
+  padding: 7px 9px;
+  color: #a33f52;
+  background: #fff1f4;
+  cursor: pointer;
+}
+
+.todo-empty {
+  border: 1px dashed #dedee8;
+  border-radius: 10px;
+  padding: 30px 12px;
+  color: #9292a2;
   text-align: center;
 }
 

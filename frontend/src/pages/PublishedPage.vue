@@ -36,7 +36,11 @@ onMounted(async () => {
       <NAlert v-if="error" class="published-error" type="warning" title="应用暂不可用">
         {{ error }}
       </NAlert>
-      <AppPreview v-else-if="app" :spec="app.app_spec" />
+      <AppPreview
+        v-else-if="app"
+        :spec="app.app_spec"
+        :persistence-key="`${app.project_id}:${app.version_number}`"
+      />
     </NSpin>
   </main>
 </template>

@@ -525,7 +525,11 @@ function agentName(key: string): string {
               'preview-app-canvas': appSpec && !showSource,
             }"
           >
-            <AppPreview v-if="appSpec && !showSource" :spec="appSpec" />
+            <AppPreview
+              v-if="appSpec && !showSource"
+              :spec="appSpec"
+              :persistence-key="`${projectId}:${selectedVersionId}`"
+            />
             <div v-else-if="showSource && generatedFiles.length" class="source-viewer">
               <div v-for="file in generatedFiles" :key="file.id" class="source-file">
                 <div class="source-file-name">{{ file.path }}</div>
